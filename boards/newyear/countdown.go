@@ -30,6 +30,7 @@ type Countdown struct {
 	location         *time.Location
 	celebrationDays  int
 	fireworksPalette []color.RGBA
+	backgroundColour color.RGBA
 }
 
 var _ types.DynamicBoard = (*Countdown)(nil)
@@ -46,9 +47,10 @@ func (b *Countdown) Init(_ context.Context, raw json.RawMessage, source types.Da
 		return fmt.Errorf("new-year-countdown: minimum dimensions are 32x16")
 	}
 	cfg := struct {
-		Timezone        string `json:"timezone"`
-		CelebrationDays *int   `json:"celebrationDays"`
-		Fireworks       struct {
+		Timezone         string  `json:"timezone"`
+		BackgroundColour *string `json:"backgroundColour"`
+		CelebrationDays  *int    `json:"celebrationDays"`
+		Fireworks        struct {
 			Palette    string    `json:"palette"`
 			Colours    *[]string `json:"colours"`
 			Saturation *float64  `json:"saturation"`
@@ -82,7 +84,14 @@ func (b *Countdown) Init(_ context.Context, raw json.RawMessage, source types.Da
 	if err != nil {
 		return fmt.Errorf("new-year-countdown: fireworks: %w", err)
 	}
-	b.source, b.dimensions, b.location, b.celebrationDays, b.fireworksPalette = source, dimensions, loc, days, palette
+	background := partyBackground
+	if cfg.BackgroundColour != nil {
+		background, err = parseColour(*cfg.BackgroundColour)
+		if err != nil {
+			return fmt.Errorf("new-year-countdown: backgroundColour: %w", err)
+		}
+	}
+	b.source, b.dimensions, b.location, b.celebrationDays, b.fireworksPalette, b.backgroundColour = source, dimensions, loc, days, palette, background
 	return nil
 }
 
@@ -131,7 +140,7 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 	now = now.In(b.location)
 	p, target := state(now, b.celebrationDays)
 	img := image.NewRGBA(image.Rect(0, 0, b.dimensions.Width, b.dimensions.Height))
-	draw.Draw(img, img.Bounds(), image.NewUniform(partyBackground), image.Point{}, draw.Src)
+	draw.Draw(img, img.Bounds(), image.NewUniform(b.backgroundColour), image.Point{}, draw.Src)
 	w, h := b.dimensions.Width, b.dimensions.Height
 	// Leave room for text on compact displays; larger displays get the full party scene.
 	fullScene := w >= 64 && h >= 32
@@ -337,17 +346,25 @@ func makePalette(name string, custom *[]string, saturation, brightness *float64)
 	}
 	out := make([]color.RGBA, 0, len(values))
 	for _, value := range values {
-		if len(value) != 7 || !strings.HasPrefix(value, "#") {
-			return nil, fmt.Errorf("invalid colour %q: expected #RRGGBB", value)
-		}
-		rgb, err := strconv.ParseUint(value[1:], 16, 24)
+		colour, err := parseColour(value)
 		if err != nil {
-			return nil, fmt.Errorf("invalid colour %q: expected #RRGGBB", value)
+			return nil, err
 		}
-		r, g, b := float64(rgb>>16), float64((rgb>>8)&255), float64(rgb&255)
+		r, g, b := float64(colour.R), float64(colour.G), float64(colour.B)
 		// Reduce HSV saturation by moving each channel towards the maximum, then scale value.
 		high := math.Max(r, math.Max(g, b))
 		out = append(out, color.RGBA{uint8(math.Round((high + (r-high)*sat) * bright)), uint8(math.Round((high + (g-high)*sat) * bright)), uint8(math.Round((high + (b-high)*sat) * bright)), 255})
 	}
 	return out, nil
+}
+
+func parseColour(value string) (color.RGBA, error) {
+	if len(value) != 7 || !strings.HasPrefix(value, "#") {
+		return color.RGBA{}, fmt.Errorf("invalid colour %q: expected #RRGGBB", value)
+	}
+	rgb, err := strconv.ParseUint(value[1:], 16, 24)
+	if err != nil {
+		return color.RGBA{}, fmt.Errorf("invalid colour %q: expected #RRGGBB", value)
+	}
+	return color.RGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 255}, nil
 }

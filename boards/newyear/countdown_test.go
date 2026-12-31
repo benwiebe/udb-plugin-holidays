@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -140,6 +141,38 @@ func TestPartyScenePhases(t *testing.T) {
 		got := frame.Img.At(2, 0)
 		if (got == gold) != tc.showScene {
 			t.Errorf("%s: streamer pixel = %v, scene expected %v", tc.when, got, tc.showScene)
+		}
+	}
+}
+
+func TestBackgroundColour(t *testing.T) {
+	clock := &testClock{time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)}
+	dims := types.BoardDimensions{Width: 64, Height: 32}
+	for _, tc := range []struct {
+		config string
+		want   color.RGBA
+	}{
+		{`{}`, color.RGBA{4, 10, 34, 255}},
+		{`{"backgroundColour":"#123aBc"}`, color.RGBA{0x12, 0x3a, 0xbc, 255}},
+	} {
+		board := new(Countdown)
+		if err := board.Init(context.Background(), json.RawMessage(tc.config), clock, dims); err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range []time.Time{time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 23, 59, 55, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)} {
+			clock.t = at
+			frame, err := board.Render(context.Background(), types.RenderContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := frame.Img.At(0, 0); got != tc.want {
+				t.Errorf("%s %s: got %v, want %v", tc.config, at, got, tc.want)
+			}
+		}
+	}
+	for _, cfg := range []string{`{"backgroundColour":""}`, `{"backgroundColour":"123456"}`, `{"backgroundColour":"#zzzzzz"}`, `{"backgroundColour":17}`} {
+		if err := new(Countdown).Init(context.Background(), json.RawMessage(cfg), clock, dims); err == nil {
+			t.Errorf("accepted %s", cfg)
 		}
 	}
 }

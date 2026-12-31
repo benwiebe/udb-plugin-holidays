@@ -52,6 +52,17 @@ Introduce a holiday-date datasource in this plugin when the next time-dependent 
 - UDB boards currently declare one datasource type. A board using the holiday-date datasource can use the render context's timestamp for current time; it cannot also independently request Temporal's current-time datasource under the existing contract. Keep the existing New Year board on current-time unless there is a reason to migrate it. A broader multi-datasource design is a separate Core decision.
 - Test calculations against trusted published dates over multiple years, including leap years, timezone and daylight-saving boundaries, observance start and end, convention variants, overrides, stale data, and unavailable sources. Include preview controls for dates and phase transitions.
 
+### Scheduling facts
+
+Have each configured holiday-date datasource instance implement UDB's scheduling datasource capability, so playlist conditions and board overrides can target its selected holiday. Candidate facts (names and units to be finalized during implementation):
+
+- `seconds_until_start`: a numeric countdown to the next occurrence, available before it starts, so a rule could bring a board forward shortly before midnight. Define what happens at the boundary and when the following occurrence becomes the next one.
+- `observance_active`: whether the configured holiday's actual observance window is active.
+- `celebration_active`: whether the configured display celebration window is active, which may extend past the observance and should have independently defined settings.
+- A date certainty or status enum, so rules can distinguish an estimated date from a confirmed or user-supplied date when that distinction matters.
+
+Define timezone, inclusive start and exclusive end, countdown units, and fact validity deadlines explicitly. Ensure facts and Core reevaluation support transitions at the intended thresholds even if the holiday board is not on screen; do not rely on rendering the board to update scheduling. Unknown, missing, expired, or untrustworthy dates should make dependent facts unavailable rather than produce misleading `false` or countdown values. Test overrides across thresholds, midnight, the end of each window, date overrides, stale feeds, and recovery. This will let the New Year board be scheduled precisely once it uses—or is paired with—the new datasource.
+
 ## Shared design and implementation work
 
 - Keep boards grouped by holiday under `boards/`; extract shared utilities only when multiple boards need them. A holiday may have a countdown, a decorative scene, or both.
