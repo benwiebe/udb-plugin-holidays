@@ -114,3 +114,32 @@ func TestPhaseAnimation(t *testing.T) {
 		t.Fatal("final countdown sparkles should animate")
 	}
 }
+
+func TestPartyScenePhases(t *testing.T) {
+	clock := &testClock{}
+	board := new(Countdown)
+	if err := board.Init(context.Background(), json.RawMessage(`{"timezone":"UTC"}`), clock, types.BoardDimensions{Width: 64, Height: 32}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		when      time.Time
+		showScene bool
+	}{
+		{time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC), true},
+		{time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC), true},
+		{time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC), true},
+		{time.Date(2026, 12, 31, 23, 59, 55, 0, time.UTC), true},
+		{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), false},
+	}
+	for _, tc := range cases {
+		clock.t = tc.when
+		frame, err := board.Render(context.Background(), types.RenderContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := frame.Img.At(2, 0)
+		if (got == gold) != tc.showScene {
+			t.Errorf("%s: streamer pixel = %v, scene expected %v", tc.when, got, tc.showScene)
+		}
+	}
+}

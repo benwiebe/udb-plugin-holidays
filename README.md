@@ -4,7 +4,7 @@ Holiday-themed boards for [UDB (Universal Display Board)](https://github.com/ben
 
 ## New Year countdown
 
-The `new-year-countdown` board counts down to local midnight on January 1. It shows days during the year, hours/minutes/seconds on New Year's Eve, minutes/seconds in the final hour, and large individual numbers for the last ten seconds. The display is quiet during the year, gains edge sparkles on New Year’s Eve, and adds a pulsing digit and brighter sparkles for the last ten seconds. At midnight it switches to an animated fireworks celebration. It celebrates the arriving year for all of January 1 by default, then starts counting down to the following year.
+The `new-year-countdown` board counts down to local midnight on January 1. It shows days during the year, hours/minutes/seconds on New Year's Eve, minutes/seconds in the final hour, and large individual numbers for the last ten seconds. At 64×32 and larger, the countdown appears in a party scene with streamers, a hat, a party blower, and confetti. Smaller displays keep the simpler text layout. The display gains edge sparkles on New Year’s Eve, and adds a pulsing digit and brighter sparkles for the last ten seconds. At midnight it switches to an animated fireworks celebration. It celebrates the arriving year for all of January 1 by default, then starts counting down to the following year.
 
 Fireworks can be customized with the optional `fireworks` object:
 

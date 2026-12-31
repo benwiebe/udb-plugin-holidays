@@ -119,6 +119,9 @@ func state(now time.Time, days int) (phase, time.Time) {
 
 var gold = color.RGBA{255, 195, 45, 255}
 var white = color.RGBA{255, 255, 255, 255}
+var partyBackground = color.RGBA{4, 10, 34, 255}
+var coral = color.RGBA{255, 100, 83, 255}
+var teal = color.RGBA{26, 189, 188, 255}
 
 func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types.AnimationFrame, error) {
 	now, ok := b.source.GetData().(time.Time)
@@ -128,14 +131,19 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 	now = now.In(b.location)
 	p, target := state(now, b.celebrationDays)
 	img := image.NewRGBA(image.Rect(0, 0, b.dimensions.Width, b.dimensions.Height))
-	draw.Draw(img, img.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+	draw.Draw(img, img.Bounds(), image.NewUniform(partyBackground), image.Point{}, draw.Src)
+	w, h := b.dimensions.Width, b.dimensions.Height
+	// Leave room for text on compact displays; larger displays get the full party scene.
+	fullScene := w >= 64 && h >= 32
+	if fullScene && p != celebration {
+		partyScene(img)
+	}
 	// Time-based particles make animation independent of render frequency and visits.
 	if p == celebration {
 		fireworks(img, timing.Elapsed, b.fireworksPalette)
 	} else if p != regular {
 		sparkles(img, timing.Elapsed, p)
 	}
-	w, h := b.dimensions.Width, b.dimensions.Height
 	switch p {
 	case celebration:
 		line(img, "HAPPY", image.Rect(1, 0, w-1, h/3), gold, fonts.PixelFontDotMatrix)
@@ -155,7 +163,7 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 		line(img, fmt.Sprint(seconds), img.Bounds(), digitColour, fonts.PixelFontScoreboard)
 	default:
 		title := fmt.Sprintf("NEW YEAR %d", target.Year())
-		if w < 52 {
+		if w < 52 || fullScene {
 			title = fmt.Sprint(target.Year())
 		}
 		left := target.Sub(now)
@@ -170,8 +178,13 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 			s := int(math.Ceil(left.Seconds()))
 			value = fmt.Sprintf("%02d:%02d", s/60, s%60)
 		}
-		line(img, title, image.Rect(1, 1, w-1, h/3), gold, fonts.PixelFontCondensed)
-		line(img, value, image.Rect(1, h/3, w-1, h-1), white, fonts.PixelFontAuto)
+		if fullScene {
+			line(img, title, image.Rect(9, 1, w-9, h/2-1), gold, fonts.PixelFontDotMatrix)
+			line(img, value, image.Rect(8, h/2-1, w-8, h-8), white, fonts.PixelFontCondensed)
+		} else {
+			line(img, title, image.Rect(1, 1, w-1, h/3), gold, fonts.PixelFontCondensed)
+			line(img, value, image.Rect(1, h/3, w-1, h-1), white, fonts.PixelFontAuto)
+		}
 	}
 	delay := 250 * time.Millisecond
 	if p == regular {
@@ -187,6 +200,50 @@ func line(img *image.RGBA, text string, rect image.Rectangle, c color.Color, sty
 	d := font.Drawer{Dst: img, Src: image.NewUniform(c), Face: face}
 	d.Dot = render.LineOrigin(rect, font.MeasureString(face, text), face.Metrics(), render.AlignCenter, render.AlignMiddle)
 	d.DrawString(text)
+}
+
+// partyScene uses small geometric decorations around a clear central text area.
+func partyScene(img *image.RGBA) {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	for _, p := range [][2]int{{2, 0}, {2, 1}, {3, 2}, {4, 3}, {4, 4}, {3, 5}, {2, 6}, {2, 7}, {3, 8}} {
+		img.Set(p[0], p[1], gold)
+		img.Set(w-1-p[0], p[1], gold)
+	}
+	// Striped party hat in the lower left, with a gold pom-pom.
+	for y := 0; y < 7; y++ {
+		for x := 0; x <= y; x++ {
+			c := coral
+			if (x+y)%4 < 2 {
+				c = teal
+			}
+			img.Set(2+x, h-7+y, c)
+		}
+	}
+	img.Set(2, h-8, gold)
+	img.Set(3, h-8, gold)
+	// Party blower in the lower right.
+	for x := w - 11; x <= w-4; x++ {
+		c := white
+		if (x-(w-11))%3 == 0 {
+			c = teal
+		}
+		img.Set(x, h-3, c)
+		img.Set(x, h-2, c)
+	}
+	for _, p := range [][2]int{{-4, -4}, {-3, -5}, {-2, -5}, {-1, -4}, {-1, -3}, {-2, -2}, {-3, -2}, {-3, -3}} {
+		img.Set(w+p[0], h+p[1], coral)
+	}
+	for i, p := range [][2]int{{13, -6}, {21, -3}, {29, -6}, {37, -2}, {44, -5}, {50, -1}} {
+		x := p[0] * w / 64
+		c := gold
+		if i%3 == 1 {
+			c = coral
+		}
+		if i%3 == 2 {
+			c = teal
+		}
+		img.Set(x, h+p[1], c)
+	}
 }
 
 func fireworks(img *image.RGBA, elapsed time.Duration, palette []color.RGBA) {
