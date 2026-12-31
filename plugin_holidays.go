@@ -2,6 +2,7 @@
 package udb_plugin_holidays
 
 import (
+	"github.com/benwiebe/udb-plugin-holidays/boards/newyear"
 	udb_plugin_library "github.com/benwiebe/udb-plugin-library"
 	"github.com/benwiebe/udb-plugin-library/types"
 )
@@ -23,5 +24,5 @@ func (u UdbPluginHolidays) Configure(_ types.PluginConfig) error { return nil }
 
 // GetBoardMap returns the board factories provided by the plugin.
 func (u UdbPluginHolidays) GetBoardMap() map[string]types.BoardFactory {
-	return map[string]types.BoardFactory{}
+	return map[string]types.BoardFactory{newyear.ID: func() types.Board { return &newyear.Countdown{} }}
 }

@@ -1,0 +1,116 @@
+package newyear
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"testing"
+	"time"
+
+	"github.com/benwiebe/udb-plugin-library/types"
+)
+
+type testClock struct{ t time.Time }
+
+func (*testClock) GetName() string                             { return "clock" }
+func (*testClock) GetType() string                             { return CurrentTimeType }
+func (c *testClock) GetData() any                              { return c.t }
+func (*testClock) Init(context.Context, json.RawMessage) error { return nil }
+func (*testClock) Start(context.Context) error                 { return nil }
+func (*testClock) Stop() error                                 { return nil }
+func (*testClock) Ready() <-chan struct{}                      { c := make(chan struct{}); close(c); return c }
+func (*testClock) DataChanged() <-chan struct{}                { return nil }
+func TestPhases(t *testing.T) {
+	loc, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		at   string
+		days int
+		want phase
+		year int
+	}{
+		{"2026-01-01 23:59:59", 1, celebration, 2026}, {"2026-01-02 00:00:00", 1, regular, 2027}, {"2026-12-30 23:59:59", 1, regular, 2027}, {"2026-12-31 00:00:00", 1, eve, 2027}, {"2026-12-31 22:59:59", 1, eve, 2027}, {"2026-12-31 23:00:00", 1, finalHour, 2027}, {"2026-12-31 23:59:50", 1, finalTen, 2027}, {"2027-01-01 00:00:00", 1, celebration, 2027}, {"2027-01-03 23:59:59", 3, celebration, 2027}, {"2027-01-04 00:00:00", 3, regular, 2028}}
+	for _, tc := range cases {
+		at, e := time.ParseInLocation("2006-01-02 15:04:05", tc.at, loc)
+		if e != nil {
+			t.Fatal(e)
+		}
+		p, target := state(at, tc.days)
+		if p != tc.want || target.Year() != tc.year {
+			t.Errorf("%s: got %v %d", tc.at, p, target.Year())
+		}
+	}
+}
+func TestRenderAndValidation(t *testing.T) {
+	c := &testClock{time.Date(2026, 12, 31, 23, 59, 55, 0, time.UTC)}
+	dims := types.BoardDimensions{Width: 64, Height: 32}
+	for _, cfg := range []string{`{"celebrationDays":0}`, `{"timezone":"invalid"}`, `{"celebrationDays":32}`} {
+		if err := new(Countdown).Init(context.Background(), json.RawMessage(cfg), c, dims); err == nil {
+			t.Errorf("accepted %s", cfg)
+		}
+	}
+	b := new(Countdown)
+	if err := b.Init(context.Background(), json.RawMessage(`{"timezone":"UTC"}`), c, dims); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{c.t, c.t.Add(5 * time.Second), c.t.AddDate(0, 0, 2)} {
+		c.t = at
+		f, err := b.Render(context.Background(), types.RenderContext{Now: at})
+		if err != nil || f.Img == nil || f.Img.Bounds().Dx() != 64 || f.Duration <= 0 {
+			t.Fatalf("bad frame: %v %v", f, err)
+		}
+	}
+}
+
+func TestFireworksOptions(t *testing.T) {
+	custom := []string{"#FF0000", "#00FF80"}
+	sat, brightness := 0.0, 0.5
+	got, err := makePalette("", &custom, &sat, &brightness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range got {
+		if c.R != 128 || c.G != 128 || c.B != 128 {
+			t.Fatalf("unexpected desaturated colour: %v", c)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		colours *[]string
+		sat     float64
+	}{{"missing", nil, 1}, {"classic", &[]string{}, 1}, {"classic", &[]string{"red"}, 1}, {"gold", &custom, 1}, {"classic", nil, 1.1}} {
+		if _, err := makePalette(tc.name, tc.colours, &tc.sat, nil); err == nil {
+			t.Errorf("accepted invalid options: %+v", tc)
+		}
+	}
+	for _, name := range []string{"classic", "jewel", "gold"} {
+		if palette, err := makePalette(name, nil, nil, nil); err != nil || len(palette) == 0 {
+			t.Errorf("palette %s: %v", name, err)
+		}
+	}
+}
+
+func TestPhaseAnimation(t *testing.T) {
+	c := &testClock{time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)}
+	b := new(Countdown)
+	if err := b.Init(context.Background(), nil, c, types.BoardDimensions{Width: 64, Height: 32}); err != nil {
+		t.Fatal(err)
+	}
+	render := func(elapsed time.Duration) []byte {
+		frame, err := b.Render(context.Background(), types.RenderContext{Elapsed: elapsed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return frame.Img.(*image.RGBA).Pix
+	}
+	if !bytes.Equal(render(0), render(time.Second)) {
+		t.Fatal("year-round display should not animate fireworks")
+	}
+	c.t = time.Date(2026, 12, 31, 23, 59, 55, 0, time.UTC)
+	if bytes.Equal(render(0), render(250*time.Millisecond)) {
+		t.Fatal("final countdown sparkles should animate")
+	}
+}

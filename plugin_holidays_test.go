@@ -13,8 +13,8 @@ func TestRegistration(t *testing.T) {
 				t.Fatalf("unexpected plugin name: %q", plugin.GetName())
 			}
 			boards, ok := plugin.(udb_plugin_library.UdbBoardPlugin)
-			if !ok || len(boards.GetBoardMap()) != 0 {
-				t.Fatal("expected a board plugin with no boards yet")
+			if !ok || boards.GetBoardMap()["new-year-countdown"] == nil {
+				t.Fatal("expected the new year countdown board")
 			}
 			if err := plugin.Configure(nil); err != nil {
 				t.Fatal(err)
