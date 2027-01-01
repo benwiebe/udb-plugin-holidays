@@ -45,6 +45,6 @@ make check
 go run ./cmd/preview
 ```
 
-Open <http://127.0.0.1:8099> for a 64×32 browser preview. Choose a phase or enter a simulated UTC time, and use the fireworks controls to try a preset or custom palette; the clock advances in real time, so the final countdown preset runs through midnight into the celebration. This preview uses a simulated datasource and the actual board renderer; it does not change the system clock or the UDB configuration. Stop it with Ctrl+C. Use `-listen` to change the address.
+Open <http://127.0.0.1:8099> for a browser preview with a 64×32 or 128×64 display selector. Choose a phase or enter a simulated UTC time, and use the fireworks controls to try a preset or custom palette; the clock advances in real time, so the final countdown preset runs through midnight into the celebration. This preview uses a simulated datasource and the actual board renderer; it does not change the system clock or the UDB configuration. Stop it with Ctrl+C. Use `-listen` to change the address.
 
 For a UDB build, include this plugin and Temporal as blank imports, and configure the datasource and board as above. See Core's plugin authoring guide for workspace and build details. `make race` runs the tests with the race detector.

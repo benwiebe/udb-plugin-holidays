@@ -176,3 +176,41 @@ func TestBackgroundColour(t *testing.T) {
 		}
 	}
 }
+
+func TestSceneScalesForLargeDisplay(t *testing.T) {
+	small := image.NewRGBA(image.Rect(0, 0, 64, 32))
+	large := image.NewRGBA(image.Rect(0, 0, 128, 64))
+	partyScene(small)
+	partyScene(large)
+	for y := 0; y < 32; y++ {
+		for x := 0; x < 64; x++ {
+			for dy := 0; dy < 2; dy++ {
+				for dx := 0; dx < 2; dx++ {
+					if got, want := large.At(x*2+dx, y*2+dy), small.At(x, y); got != want {
+						t.Fatalf("decoration at (%d,%d): got %v, want %v", x, y, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestRenderDisplaySizes(t *testing.T) {
+	clock := &testClock{}
+	for _, dims := range []types.BoardDimensions{{Width: 32, Height: 16}, {Width: 64, Height: 32}, {Width: 128, Height: 64}} {
+		b := new(Countdown)
+		if err := b.Init(context.Background(), json.RawMessage(`{"timezone":"UTC"}`), clock, dims); err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range []time.Time{time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC), time.Date(2026, 12, 31, 23, 59, 55, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)} {
+			clock.t = at
+			f, err := b.Render(context.Background(), types.RenderContext{Now: at, Elapsed: 2 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.Img.Bounds() != image.Rect(0, 0, dims.Width, dims.Height) || f.Duration <= 0 {
+				t.Fatalf("%v at %v: invalid frame", dims, at)
+			}
+		}
+	}
+}

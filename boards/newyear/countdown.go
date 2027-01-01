@@ -160,7 +160,11 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 		if w < 40 {
 			greeting = "NEW YEAR"
 		}
-		line(img, greeting, image.Rect(1, h/3, w-1, 2*h/3), white, fonts.PixelFontCondensed)
+		greetingStyle := fonts.PixelFontCondensed
+		if w >= 128 && h >= 64 {
+			greetingStyle = fonts.PixelFontDotMatrix
+		}
+		line(img, greeting, image.Rect(1, h/3, w-1, 2*h/3), white, greetingStyle)
 		line(img, fmt.Sprint(target.Year()), image.Rect(1, 2*h/3, w-1, h), gold, fonts.PixelFontDotMatrix)
 	case finalTen:
 		seconds := int(math.Ceil(target.Sub(now).Seconds()))
@@ -188,8 +192,9 @@ func (b *Countdown) Render(_ context.Context, timing types.RenderContext) (types
 			value = fmt.Sprintf("%02d:%02d", s/60, s%60)
 		}
 		if fullScene {
-			line(img, title, image.Rect(9, 1, w-9, h/2-1), gold, fonts.PixelFontDotMatrix)
-			line(img, value, image.Rect(8, h/2-1, w-8, h-8), white, fonts.PixelFontCondensed)
+			scale := sceneScale(w, h)
+			line(img, title, image.Rect(9*scale, 1, w-9*scale, h/2-1), gold, fonts.PixelFontDotMatrix)
+			line(img, value, image.Rect(8*scale, h/2-1, w-8*scale, h-8*scale), white, fonts.PixelFontCondensed)
 		} else {
 			line(img, title, image.Rect(1, 1, w-1, h/3), gold, fonts.PixelFontCondensed)
 			line(img, value, image.Rect(1, h/3, w-1, h-1), white, fonts.PixelFontAuto)
@@ -211,12 +216,22 @@ func line(img *image.RGBA, text string, rect image.Rectangle, c color.Color, sty
 	d.DrawString(text)
 }
 
+// sceneScale scales the scene in whole pixels for larger displays.
+func sceneScale(w, h int) int { return max(1, min(w/64, h/32)) }
+
+// scenePixel draws one pixel in the scene's logical coordinate system.
+func scenePixel(img *image.RGBA, scale, x, y int, c color.Color) {
+	rect := image.Rect(x*scale, y*scale, (x+1)*scale, (y+1)*scale)
+	draw.Draw(img, rect, image.NewUniform(c), image.Point{}, draw.Src)
+}
+
 // partyScene uses small geometric decorations around a clear central text area.
 func partyScene(img *image.RGBA) {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	scale := sceneScale(img.Bounds().Dx(), img.Bounds().Dy())
+	w, h := img.Bounds().Dx()/scale, img.Bounds().Dy()/scale
 	for _, p := range [][2]int{{2, 0}, {2, 1}, {3, 2}, {4, 3}, {4, 4}, {3, 5}, {2, 6}, {2, 7}, {3, 8}} {
-		img.Set(p[0], p[1], gold)
-		img.Set(w-1-p[0], p[1], gold)
+		scenePixel(img, scale, p[0], p[1], gold)
+		scenePixel(img, scale, w-1-p[0], p[1], gold)
 	}
 	// Striped party hat in the lower left, with a gold pom-pom.
 	for y := 0; y < 7; y++ {
@@ -225,22 +240,22 @@ func partyScene(img *image.RGBA) {
 			if (x+y)%4 < 2 {
 				c = teal
 			}
-			img.Set(2+x, h-7+y, c)
+			scenePixel(img, scale, 2+x, h-7+y, c)
 		}
 	}
-	img.Set(2, h-8, gold)
-	img.Set(3, h-8, gold)
+	scenePixel(img, scale, 2, h-8, gold)
+	scenePixel(img, scale, 3, h-8, gold)
 	// Party blower in the lower right.
 	for x := w - 11; x <= w-4; x++ {
 		c := white
 		if (x-(w-11))%3 == 0 {
 			c = teal
 		}
-		img.Set(x, h-3, c)
-		img.Set(x, h-2, c)
+		scenePixel(img, scale, x, h-3, c)
+		scenePixel(img, scale, x, h-2, c)
 	}
 	for _, p := range [][2]int{{-4, -4}, {-3, -5}, {-2, -5}, {-1, -4}, {-1, -3}, {-2, -2}, {-3, -2}, {-3, -3}} {
-		img.Set(w+p[0], h+p[1], coral)
+		scenePixel(img, scale, w+p[0], h+p[1], coral)
 	}
 	for i, p := range [][2]int{{13, -6}, {21, -3}, {29, -6}, {37, -2}, {44, -5}, {50, -1}} {
 		x := p[0] * w / 64
@@ -251,12 +266,13 @@ func partyScene(img *image.RGBA) {
 		if i%3 == 2 {
 			c = teal
 		}
-		img.Set(x, h+p[1], c)
+		scenePixel(img, scale, x, h+p[1], c)
 	}
 }
 
 func fireworks(img *image.RGBA, elapsed time.Duration, palette []color.RGBA) {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	scale := sceneScale(img.Bounds().Dx(), img.Bounds().Dy())
+	w, h := img.Bounds().Dx()/scale, img.Bounds().Dy()/scale
 	n := 4
 	for i := 0; i < n; i++ {
 		tick := int(elapsed/(100*time.Millisecond)) + i*13
@@ -266,7 +282,13 @@ func fireworks(img *image.RGBA, elapsed time.Duration, palette []color.RGBA) {
 		y := 2 + (cycle*7+i*11)%(max(1, h/2))
 		c := palette[(cycle+i)%len(palette)]
 		if step < 10 {
-			img.Set(x, h-1-step*(h-1-y)/10, c)
+			launchY := h - 1 - step*(h-1-y)/10
+			if scale > 1 && step > 0 {
+				trail := color.RGBA{c.R / 3, c.G / 3, c.B / 3, 255}
+				scenePixel(img, scale, x, min(h-1, launchY+1), trail)
+				scenePixel(img, scale, x, min(h-1, launchY+2), trail)
+			}
+			scenePixel(img, scale, x, launchY, c)
 			continue
 		}
 		radius := (step-10)/3 + 1
@@ -275,14 +297,15 @@ func fireworks(img *image.RGBA, elapsed time.Duration, palette []color.RGBA) {
 		}
 		for k := 0; k < 8; k++ {
 			a := float64(k) * math.Pi / 4
-			img.Set(x+int(math.Round(math.Cos(a)*float64(radius))), y+int(math.Round(math.Sin(a)*float64(radius))), c)
+			scenePixel(img, scale, x+int(math.Round(math.Cos(a)*float64(radius))), y+int(math.Round(math.Sin(a)*float64(radius))), c)
 		}
 	}
 }
 
 // sparkles stay near the edges, leaving the countdown clear.
 func sparkles(img *image.RGBA, elapsed time.Duration, p phase) {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	scale := sceneScale(img.Bounds().Dx(), img.Bounds().Dy())
+	w, h := img.Bounds().Dx()/scale, img.Bounds().Dy()/scale
 	tick := int(elapsed / (250 * time.Millisecond))
 	count := 2
 	if p == finalHour {
@@ -302,12 +325,12 @@ func sparkles(img *image.RGBA, elapsed time.Duration, p phase) {
 		if (tick+i)%4 < 2 {
 			c = white
 		}
-		img.Set(x, y, c)
+		scenePixel(img, scale, x, y, c)
 		if p == finalTen && (tick+i)%4 < 2 {
-			img.Set(x-1, y, c)
-			img.Set(x+1, y, c)
-			img.Set(x, y-1, c)
-			img.Set(x, y+1, c)
+			scenePixel(img, scale, x-1, y, c)
+			scenePixel(img, scale, x+1, y, c)
+			scenePixel(img, scale, x, y-1, c)
+			scenePixel(img, scale, x, y+1, c)
 		}
 	}
 }
